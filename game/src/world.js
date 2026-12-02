@@ -6,6 +6,7 @@
 // -> decay (combo, power-up timers) -> clean up what left the screen.
 import { CFG } from "./config.js";
 import { range, pick } from "./random.js";
+import { dangerFactor, nearMissCheck, milestoneText } from "./danger.js";
 
 const TAU = Math.PI * 2;
 
@@ -30,6 +31,9 @@ export function makeWorld(rng) {
     particles: [],
     popups: [],
     storm: null, // { x, dir, state: 'warn'|'live', timer }
+    deathCause: null, // 'mine' | 'storm' | null: what ended the run
+    stats: { danger: 0, nearMiss: 0, milestones: 0 },
+    nmCooldown: 0,
     shardTimer: 0,
     mineTimer: 0,
     powerTimer: CFG.powerupEvery,
@@ -70,6 +74,9 @@ export function makeWorld(rng) {
     world.particles = [];
     world.popups = [];
     world.storm = null;
+    world.deathCause = null;
+    world.stats = { danger: 0, nearMiss: 0, milestones: 0 };
+    world.nmCooldown = 0;
     world.shardTimer = 0.3;
     world.mineTimer = 1.8;
     world.powerTimer = CFG.powerupEvery;
@@ -156,12 +163,26 @@ export function makeWorld(rng) {
     world.comboTimer = CFG.comboWindow;
     world.maxCombo = Math.max(world.maxCombo, world.combo);
     world.harvested += 1;
-    addScore(s.rare ? CFG.shardBaseValue * 5 : CFG.shardBaseValue, s.x, s.y);
+    // Risk pays: a shard taken next to a mine or the live storm is worth
+    // half as much again, and the game says so out loud.
+    const dg = dangerFactor(world, s.x, s.y);
+    const base = s.rare ? CFG.shardBaseValue * 5 : CFG.shardBaseValue;
+    addScore(dg.danger ? Math.round(base * dg.mult) : base, s.x, s.y);
+    if (dg.danger) {
+      world.stats.danger += 1;
+      popup(s.x, s.y - 40, "RISKY!", "#ff9df3");
+    }
+    const ms = milestoneText(world.combo);
+    if (ms) {
+      world.stats.milestones += 1;
+      popup(s.x, s.y - 64, ms, "#ff9df3");
+    }
     burst(s.x, s.y, s.rare ? "#7dff9e" : "#ffd94a", CFG.collectBurst, 190);
   }
 
-  // Returns 'dead' when the ship just lost its last life.
-  function hurtShip(events) {
+  // Returns 'dead' when the ship just lost its last life. The cause rides
+  // along so the game-over screen can name what killed the run.
+  function hurtShip(events, cause) {
     if (world.ship.invuln > 0) return "safe";
     if (world.shield) {
       world.shield = false;
@@ -181,6 +202,7 @@ export function makeWorld(rng) {
     burst(world.ship.x, world.ship.y, "#ff4d5e", CFG.explosionBurst, 320);
     events.push("hit");
     if (world.lives <= 0) {
+      world.deathCause = cause;
       events.push("over");
       return "dead";
     }
@@ -268,6 +290,7 @@ export function makeWorld(rng) {
     const wave = Math.floor(world.time / CFG.waveSeconds) + 1;
     if (wave !== world.wave) {
       world.wave = wave;
+      popup(CFG.width / 2, 200, `WAVE ${wave}`, "#eaf2ff");
       events.push("wave");
     }
 
@@ -376,14 +399,14 @@ export function makeWorld(rng) {
     for (let i = world.mines.length - 1; i >= 0; i--) {
       const m = world.mines[i];
       if (Math.hypot(m.x - s.x, m.y - s.y) < hitR) {
-        const res = hurtShip(events);
+        const res = hurtShip(events, "mine");
         world.mines.splice(i, 1);
         if (res === "dead") return { events, dead: true };
       }
     }
     if (world.storm && world.storm.state === "live") {
       if (Math.abs(s.x - world.storm.x) < CFG.stormWidth / 2 + CFG.shipRadius - 6) {
-        const res = hurtShip(events);
+        const res = hurtShip(events, "storm");
         if (res === "dead") return { events, dead: true };
       }
     }
@@ -398,6 +421,15 @@ export function makeWorld(rng) {
         events.push("powerup");
         world.powerups.splice(i, 1);
       }
+    }
+
+    // Grazing a mine without dying pays a near-miss bonus: flying close is
+    // a skill the score should remember.
+    const nm = nearMissCheck(world, dt);
+    if (nm) {
+      world.stats.nearMiss += 1;
+      world.score += nm.bonus;
+      popup(world.ship.x, world.ship.y - 30, `CLOSE! +${nm.bonus}`, "#7ef3ff");
     }
 
     // Decay: combo, power-up timers, particles, popups, shake, flash.

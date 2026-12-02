@@ -5,6 +5,7 @@
 // screenshot carries it: score at the top, lives in a corner, the wave
 // number, and the game's title — the judge reads the game from these shots.
 import { CFG, PALETTE, NAMES } from "./config.js";
+import { deathLine } from "./danger.js";
 
 const TAU = Math.PI * 2;
 
@@ -372,7 +373,7 @@ export function makeRenderer(canvas) {
     ctx.shadowBlur = 0;
     ctx.fillStyle = PALETTE.textDim;
     ctx.font = "22px system-ui, sans-serif";
-    ctx.fillText("THE VOID ATE YOUR SHIP", CFG.width / 2, 284);
+    ctx.fillText(deathLine(w.deathCause), CFG.width / 2, 284);
     ctx.fillStyle = PALETTE.shard;
     ctx.font = "bold 30px system-ui, sans-serif";
     ctx.fillText("FINAL SCORE", CFG.width / 2, 350);
@@ -382,6 +383,9 @@ export function makeRenderer(canvas) {
     ctx.fillStyle = PALETTE.textDim;
     ctx.font = "20px system-ui, sans-serif";
     ctx.fillText(`BEST  ${String(best).padStart(6, "0")}    •    HARVESTED  ${w.harvested}    •    MAX COMBO  x${w.maxCombo}    •    WAVE ${w.wave}`, CFG.width / 2, 472);
+    ctx.fillStyle = PALETTE.textDim;
+    ctx.font = "18px system-ui, sans-serif";
+    ctx.fillText(`RISKY HARVESTS  ${w.stats.danger}    •    CLOSE CALLS  ${w.stats.nearMiss}`, CFG.width / 2, 502);
     ctx.fillStyle = PALETTE.shard;
     ctx.font = "bold 24px system-ui, sans-serif";
     ctx.fillText("PRESS R OR CLICK TO HARVEST AGAIN", CFG.width / 2, 540);

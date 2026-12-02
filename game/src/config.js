@@ -31,6 +31,15 @@ export const CFG = {
   comboWindow: 2.5, // seconds to keep a combo alive between collects
   comboMax: 10,
 
+  // Risk pays: shards harvested close to danger are worth more, and grazing
+  // a mine without dying pays a near-miss bonus.
+  dangerRadius: 130, // a shard counts as dangerous this close to a mine
+  dangerMult: 1.5,
+  stormDangerWidth: 170, // collecting this close to the live storm is dangerous
+  nearMissRadius: 110,
+  nearMissBonus: 25,
+  nearMissCooldown: 1.5,
+
   // Mines: the things that end a run.
   mineRadius: 15,
   mineSpawnEvery: 3.4,
